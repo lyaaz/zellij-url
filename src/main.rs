@@ -149,7 +149,7 @@ impl State {
                     bold: false,
                     italic: config.italic,
                     underline: config.underline,
-                    tooltip_text: None,
+                    tooltip_text: Some("Open".to_owned()),
                 }],
             );
         }

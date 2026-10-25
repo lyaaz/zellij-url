@@ -333,9 +333,10 @@ class Terminal:
         return "\n".join("".join(c for c, _ in row) for row in self.cells)
 
     def locate(self, needle):
+        """Locate fixture text inside the full-frame pane, joining wrapped rows."""
         chars, positions = [], []
         for y, row in enumerate(self.cells):
-            for x, (char, _) in enumerate(row):
+            for x, (char, _) in enumerate(row[1:-1], start=1):
                 for codepoint in char:
                     chars.append(codepoint)
                     positions.append((x, y))
@@ -413,7 +414,7 @@ while True:
         self.config = self.root / "config" / "config.kdl"
         builtin = '    "zellij:link"\n' if not args.without_link else ""
         self.config.write_text(
-            'mouse_mode true\nadvanced_mouse_actions true\npane_frames false\n'
+            'mouse_mode true\nadvanced_mouse_actions true\npane_frames true\npane_frame_style "full"\n'
             'show_startup_tips false\nshow_release_notes false\n'
             'session_serialization false\nsupport_kitty_keyboard_protocol false\n'
             'support_kitty_graphics_protocol false\nweb_server false\non_force_close "quit"\n'
@@ -423,7 +424,7 @@ while True:
         )
         self.layout = self.root / "layout.kdl"
         self.layout.write_text(
-            'layout {\n    pane borderless=true command=' + q(sys.executable) + ' cwd=' + q(self.root) + ' {\n'
+            'layout {\n    pane command=' + q(sys.executable) + ' cwd=' + q(self.root) + ' {\n'
             '        args ' + q(self.fixture) + ' "existing"\n    }\n}\n', encoding="utf-8",
         )
         self.command = [str(args.zellij), "--config", str(self.config), "--config-dir", str(self.config.parent),
@@ -518,13 +519,15 @@ while True:
         self.mouse(positions)
         wanted = [replace(s, italic=True, underline=True) for s in baseline]
         self.until(lambda: self.terminal.styles(positions) == wanted, "italic + underline with unchanged colors")
+        self.until(lambda: "Alt <Click> - Open" in self.terminal.text(), "pane-frame Open hint")
         self.expect_records(expected)
         away = self.target("AWAY_FROM_URL")
         away_baseline = self.terminal.styles(away)
         self.mouse(away)
         self.until(lambda: self.terminal.styles(positions) == baseline, "original URL style restoration")
+        self.until(lambda: "Alt <Click> - Open" not in self.terminal.text(), "pane-frame hint removal")
         require(self.terminal.styles(away) == away_baseline, "hover leaked styles to non-URL cells")
-        passed(self.case, case_label + ": emitted italic/underline; colors preserved; move-away restores cells")
+        passed(self.case, case_label + ": italic/underline and Open hint; colors preserved; move-away restores cells and clears hint")
 
     def action(self, *arguments):
         result = subprocess.run(self.command + ["--session", self.name, "action", *arguments],
@@ -584,6 +587,7 @@ while True:
             self.expect_records([])
             require("Allow?" not in self.terminal.text(), "plugin repeated its permission prompt")
             require(self.terminal.styles(positions) == baseline, "denied plugin left misleading highlights")
+            require("Alt <Click> - Open" not in self.terminal.text(), "denied plugin left misleading Open hint")
         self.observe(seconds=max(1.0, self.args.settle), check=denied_state)
         passed(self.case, "permission denied through real n input: no URL style/opener/re-prompt during observation")
 

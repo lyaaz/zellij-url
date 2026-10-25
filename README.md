@@ -1,6 +1,6 @@
 # zellij-url-click
 
-Zellij 的 Rust/WASM 后台插件：悬停 HTTP(S) URL 时显示下划线和斜体，`Alt + 左键` 调用系统默认浏览器打开链接。
+Zellij 的 Rust/WASM 后台插件：悬停 HTTP(S) URL 时显示下划线、斜体及原生 `Alt <Click> - Open` 提示，`Alt + 左键` 调用系统默认浏览器打开链接。
 
 ## 构建
 
@@ -41,6 +41,7 @@ cargo build --locked --release --target wasm32-wasip1
 ## 说明
 
 - 仅匹配当前视口内的 `http://` 和 `https://` URL，悬停不修改原有前景色和背景色。
+- 原生 `Alt <Click> - Open` 悬浮提示需要 Zellij 完整边框（`pane_frames true` 且 `pane_frame_style "full"`）。
 - 点击时以 `[opener, url]` 参数数组直接执行，不经过 shell，运行在 Zellij 服务端所在机器。
 
 ## 测试

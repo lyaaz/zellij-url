@@ -2,7 +2,7 @@
 name = "zellij-url-click"
 version = "0.1.0"
 edition = "2021"
-description = "Background HTTP(S) hover and Alt-click links for Zellij 0.45.1"
+description = "Background HTTP(S) hover and Alt-click links for Zellij"
 license = "MIT"
 publish = false
 

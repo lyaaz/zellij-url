@@ -31,10 +31,6 @@ impl ZellijPlugin for State {
                 return;
             }
         }
-        let version = get_zellij_version();
-        if version != "0.45.1" {
-            eprintln!("zellij-url-click: host is not the verified 0.45.1 baseline");
-        }
         self.owner = get_plugin_ids().plugin_id.to_string();
         subscribe(&[
             EventType::PermissionRequestResult,

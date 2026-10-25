@@ -1,0 +1,10 @@
+// Merge these entries into your EXISTING load_plugins block; do not replace it.
+// Replace /absolute/path with the absolute location of the delivered WASM.
+// Keep existing plugins (including the official link) enabled for coexistence checks.
+load_plugins {
+    "file:/absolute/path/zellij-url-click.wasm" {
+        underline true
+        italic true
+        opener "xdg-open"
+    }
+}

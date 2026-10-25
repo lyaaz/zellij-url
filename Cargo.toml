@@ -1,0 +1,21 @@
+[package]
+name = "zellij-url-click"
+version = "0.1.0"
+edition = "2021"
+description = "Background HTTP(S) hover and Alt-click links for Zellij 0.45.1"
+license = "MIT"
+publish = false
+
+[dependencies]
+zellij-tile = "=0.45.1"
+url = "=2.5.7"
+
+[dev-dependencies]
+regex = { version = "1.12", default-features = false, features = ["perf", "std", "unicode-perl"] }
+
+[profile.release]
+lto = true
+opt-level = "s"
+strip = true
+codegen-units = 1
+panic = "abort"

@@ -2,13 +2,29 @@
 
 /// The host uses capture 1 for both the highlight and click payload. Quotes,
 /// angle brackets and common prose separators delimit candidates. Brackets in
-/// authority allow IPv6; parentheses in paths are balanced after clicking.
+/// authority are limited to IPv6 literals; paths match up to two levels of
+/// balanced parentheses so enclosing `)` and trailing `. : ! ?` are excluded
+/// from hover highlights instead of only trimmed on click.
 /// Literal commas/semicolons in URLs must be percent-encoded with this policy.
-/// Keep malformed ports and backslashes in the candidate so validation rejects
-/// them rather than opening a different, valid prefix.
+/// Keep malformed ports, backslashes and `...`/`…` truncation markers in the
+/// candidate so validation rejects them rather than opening a valid prefix.
 /// ASCII scheme classes avoid the host's disabled unicode-case feature.
 /// No lookaround/backreferences: this is compiled by the host's Rust regex.
-pub const URL_PATTERN: &str = r#"([hH][tT][tT][pP][sS]?://[^\s\x00-\x1f\x7f-\x9f<>"'`(){},;/?#，；。！？、（）“”‘’]+(?:[/?#][^\s\x00-\x1f\x7f-\x9f<>"'`\[\]{},;，；。！？、（）“”‘’]*)?)"#;
+pub const URL_PATTERN: &str = concat!(
+    r#"([hH][tT][tT][pP][sS]?://"#,
+    r#"(?:"#,
+    // Authority followed by path/query/fragment (allows FQDN trailing `.` before `/`).
+    r#"(?:\[[^\s\x00-\x1f\x7f-\x9f<>"'`\[\]{}(),;/?#，；。！？、（）“”‘’]+\][^\s\x00-\x1f\x7f-\x9f<>"'`\[\]{}(),;/?#，；。！？、（）“”‘’]*|[^\s\x00-\x1f\x7f-\x9f<>"'`\[\]{}(),;/?#，；。！？、（）“”‘’]+)"#,
+    r#"(?:[/?#](?:[^\s\x00-\x1f\x7f-\x9f<>"'`\[\]{}(),;，；。！？、（）“”‘’]|\((?:[^\s\x00-\x1f\x7f-\x9f<>"'`\[\]{}(),;，；。！？、（）“”‘’]|\([^\s\x00-\x1f\x7f-\x9f<>"'`\[\]{}(),;，；。！？、（）“”‘’]*\))*\))*(?:[^\s\x00-\x1f\x7f-\x9f<>"'`\[\]{}(),;.:!?，；。！？、（）“”‘’]|\((?:[^\s\x00-\x1f\x7f-\x9f<>"'`\[\]{}(),;，；。！？、（）“”‘’]|\([^\s\x00-\x1f\x7f-\x9f<>"'`\[\]{}(),;，；。！？、（）“”‘’]*\))*\))|[/#])"#,
+    r#"|"#,
+    // Authority-only URL without trailing prose punctuation `. : ! ?`.
+    r#"(?:\[[^\s\x00-\x1f\x7f-\x9f<>"'`\[\]{}(),;/?#，；。！？、（）“”‘’]+\](?:[^\s\x00-\x1f\x7f-\x9f<>"'`\[\]{}(),;/?#，；。！？、（）“”‘’]*[^\s\x00-\x1f\x7f-\x9f<>"'`\[\]{}(),;/?#.:!?，；。！？、（）“”‘’])?|[^\s\x00-\x1f\x7f-\x9f<>"'`\[\]{}(),;/?#，；。！？、（）“”‘’]*[^\s\x00-\x1f\x7f-\x9f<>"'`\[\]{}(),;/?#.:!?，；。！？、（）“”‘’])"#,
+    r#")"#,
+    // Keep explicit truncation markers attached so `prepare_url` rejects them
+    // instead of opening a truncated prefix.
+    r#"(?:[.:!?]*\.{3}|\((?:[^\s\x00-\x1f\x7f-\x9f<>"'`\[\]{}(),;，；。！？、（）“”‘’]|\()*(?:\.{3}|…))?"#,
+    r#")"#,
+);
 
 const MAX_URL_BYTES: usize = 8192;
 
@@ -166,8 +182,17 @@ mod tests {
             "https://example.com:bad/a",
             r"https://example.com/a\b",
             r"https://example.com\@other.test/a",
+            "https://example.com/truncated...",
+            "https://example.com/truncated…",
+            "(https://example.com/truncated...)",
+            "https://example.com...",
+            "https://example.com/?...",
+            "https://en.wikipedia.org/wiki/Function_(mathem...",
+            "https://en.wikipedia.org/wiki/Function_(mathem…",
         ] {
-            for captures in regex.captures_iter(text) {
+            let matches: Vec<_> = regex.captures_iter(text).collect();
+            assert!(!matches.is_empty(), "expected candidate match for {text:?}");
+            for captures in matches {
                 assert!(
                     prepare_url(&captures[1]).is_err(),
                     "accepted prefix {:?}",
@@ -227,15 +252,51 @@ mod tests {
                 "https://example.com/c"
             ]
         );
-        for text in [
-            "(https://example.com/a)",
-            "[label](https://example.com/a)",
-            "\"https://example.com/a\"",
+        for (text, expected) in [
+            ("(https://example.com)", "https://example.com"),
+            ("(https://example.com/)", "https://example.com/"),
+            ("(https://example.com/a)", "https://example.com/a"),
+            ("[label](https://example.com/a)", "https://example.com/a"),
+            (
+                "[链接](https://example.com/markdown?q=1#part)",
+                "https://example.com/markdown?q=1#part",
+            ),
+            ("\"https://example.com/a\"", "https://example.com/a"),
+            ("[https://example.com]", "https://example.com"),
+            ("[http://[::1]:8080]", "http://[::1]:8080"),
+            ("https://example.com.", "https://example.com"),
+            ("https://example.com./a", "https://example.com./a"),
+            ("https://example.com/a.", "https://example.com/a"),
+            ("https://example.com/a:", "https://example.com/a"),
+            ("https://example.com/a!", "https://example.com/a"),
+            ("https://example.com/a?", "https://example.com/a"),
+            ("https://example.com/?", "https://example.com/"),
+            ("(https://example.com/a.)", "https://example.com/a"),
+            (
+                "https://en.wikipedia.org/wiki/Function_(mathematics)",
+                "https://en.wikipedia.org/wiki/Function_(mathematics)",
+            ),
+            (
+                "(https://en.wikipedia.org/wiki/Function_(mathematics))",
+                "https://en.wikipedia.org/wiki/Function_(mathematics)",
+            ),
+            (
+                "(https://example.com/a(b(c)d)).",
+                "https://example.com/a(b(c)d)",
+            ),
+            (
+                "https://example.com/path?literal=$(echo_NOT_EXECUTED)&x=1",
+                "https://example.com/path?literal=$(echo_NOT_EXECUTED)&x=1",
+            ),
         ] {
-            let matched = regex.captures(text).unwrap();
-            assert_eq!(prepare_url(&matched[1]), Ok("https://example.com/a"));
+            let matched = regex
+                .captures(text)
+                .unwrap_or_else(|| panic!("no match for {text:?}"));
+            assert_eq!(
+                &matched[1], expected,
+                "highlight range mismatch for {text:?}"
+            );
+            assert_eq!(prepare_url(&matched[1]), Ok(expected));
         }
-        let balanced = "https://en.wikipedia.org/wiki/Function_(mathematics)";
-        assert_eq!(&regex.captures(balanced).unwrap()[1], balanced);
     }
 }
